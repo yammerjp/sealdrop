@@ -2,12 +2,14 @@
   "name": "sealdrop",
   "version": "0.1.0",
   "private": true,
+  "license": "MIT",
   "type": "module",
   "description": "秘密をブラウザで封印(sealed-secrets)して投函すると、SealedSecret の PR になる",
   "scripts": {
     "start": "node src/server.ts",
     "typecheck": "tsc --noEmit",
-    "test": "node --test test/*.test.ts"
+    "test": "node --test test/*.test.ts",
+    "demo": "node demo/run.ts"
   },
   "engines": {
     "node": ">=24"

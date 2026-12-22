@@ -5,11 +5,12 @@ const list = (s: string) => s.split(',').map((x) => x.trim()).filter(Boolean);
 export const config = {
   port: Number(env.PORT ?? 8080),
   host: env.HOST ?? '127.0.0.1',
-  // 認証は前段の認証プロキシ(oauth2-proxy など)に任せる。X-Forwarded-Email を信頼するので、本番では必ずプロキシ経由だけにする(NetworkPolicy)
+  // 認証は前段の認証プロキシ(oauth2-proxy など)に任せる。USER_HEADER(既定 X-Forwarded-Email)を信頼するので、本番では必ずプロキシ経由だけにする(NetworkPolicy)
   requireUser: env.REQUIRE_USER !== '0',
+  userHeader: (env.USER_HEADER ?? 'x-forwarded-email').toLowerCase(),
   // 封印に使う公開証明書を配るコントローラ(sealed-secrets。既定は公式マニフェストの Service 名)
   controllerUrl: env.CONTROLLER_URL ?? 'http://sealed-secrets-controller.kube-system.svc:8080',
-  // Forgejo(Gitea 互換の API)。例: https://git.example.com
+  // Forgejo。例: https://git.example.com(フォークの同期に Forgejo の sync_fork API を使う)
   forgejoUrl: (env.FORGEJO_URL ?? '').replace(/\/+$/, ''),
   // Forgejo のトークン。FORGEJO_TOKEN があればそれ。無く FORGEJO_STS_URL があれば、そこから短命のものを取る(forgejo.ts の forgejoToken)
   forgejoToken: env.FORGEJO_TOKEN ?? '',
@@ -38,5 +39,6 @@ export function checkConfig(): void {
   if (missing.length) throw new Error(`設定が足りません: ${missing.join(', ')}`);
   if (!/^[^/]+\/[^/]+$/.test(config.upstream)) throw new Error('UPSTREAM_REPO は owner/repo の形で指定してください');
   if (!config.allowedNamespaces.length) throw new Error('ALLOWED_NAMESPACES が空です');
+  if (!config.pathPrefix.endsWith('/')) throw new Error('PATH_PREFIX は / で終えてください(例: manifests/)');
   if (!config.defaultPathTemplate.startsWith(config.pathPrefix)) throw new Error('PATH_TEMPLATE は PATH_PREFIX の下にしてください');
 }

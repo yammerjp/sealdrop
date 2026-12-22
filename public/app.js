@@ -227,6 +227,8 @@ function paintTarget() {
     const names = state.rows.map((r) => r.name.trim()).filter(Boolean);
     const rep = names.filter((n) => t.keys.includes(n));
     return [
+      // 封印の宛先(この namespace/名前の Secret としてしか復号できない)を常に見せる。URL で別の宛先を仕込まれても気づけるように
+      h('p', {}, '宛先の Secret: ', h('code', {}, `${state.ns}/${state.name}`)),
       h('p', {}, t.exists ? '既存のファイルを更新します。' : 'ファイルを新規作成します。', ' ', h('code', {}, t.path)),
       t.exists ? h('p', { class: 'hint' }, `既存のキー: ${t.keys.join(', ') || '(なし)'}。入力したキーだけ${rep.length ? `(${rep.join(', ')} は差し替え)` : ''}反映し、他のキーはそのまま残ります。`) : null,
       h('p', { class: 'hint' }, `PR の宛先: ${t.upstream}(${t.base})。マージするまで何も変わりません。`),

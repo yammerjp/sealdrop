@@ -6,6 +6,7 @@ import { X509Certificate } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { serve } from '@hono/node-server';
 import { Hono } from 'hono';
+import { bodyLimit } from 'hono/body-limit';
 import { checkConfig, config } from './config.ts';
 import { ForgejoError, createPr, getUpstreamFile } from './forgejo.ts';
 import { build, existingKeys, merge } from './manifest.ts';
@@ -41,7 +42,8 @@ for (const [url, [, type]] of Object.entries(files)) app.get(url, (c) => c.body(
 
 // ---- 認証(プロキシが付ける)と CSRF
 function user(c: any): string {
-  const u = c.req.header('x-forwarded-email') ?? c.req.header('x-forwarded-user') ?? '';
+  // 信じるのは USER_HEADER の 1 つだけ(既定 X-Forwarded-Email)。プロキシはこのヘッダーを必ず上書きすること
+  const u = c.req.header(config.userHeader) ?? '';
   if (!u && config.requireUser) throw new HttpError(401, 'unauthorized');
   return u || 'local';
 }
@@ -56,7 +58,9 @@ function sameOrigin(c: any) {
   const origin = c.req.header('origin');
   if (!origin) return; // 同一オリジンの fetch は付く。付かないものは JSON の content-type(プリフライト)で弾かれる
   const host = c.req.header('x-forwarded-host') ?? c.req.header('host');
-  if (new URL(origin).host !== host) throw new HttpError(403, 'cross-origin');
+  let o: string;
+  try { o = new URL(origin).host; } catch { o = ''; } // Origin: null など
+  if (o !== host) throw new HttpError(403, 'cross-origin');
 }
 
 app.use('/api/*', async (c, next) => {
@@ -65,10 +69,13 @@ app.use('/api/*', async (c, next) => {
 });
 
 // ---- 公開鍵(コントローラの証明書 → SPKI)。毎回取り直す(鍵は約 30 日でローテーションする)
-app.get('/api/cert', async (c) => {
+async function controllerCert(): Promise<X509Certificate> {
   const res = await fetch(`${config.controllerUrl}/v1/cert.pem`, { signal: AbortSignal.timeout(10_000) });
   if (!res.ok) throw new HttpError(502, `controller ${res.status}`);
-  const cert = new X509Certificate(await res.text());
+  return new X509Certificate(await res.text());
+}
+app.get('/api/cert', async (c) => {
+  const cert = await controllerCert();
   const spki = cert.publicKey.export({ type: 'spki', format: 'der' });
   return c.json({ spki: Buffer.from(spki).toString('base64'), fingerprint256: cert.fingerprint256, notAfter: cert.validTo });
 });
@@ -86,7 +93,7 @@ app.get('/api/target', async (c) => {
 
 // ---- 投函: 暗号文を受け取って、SealedSecret の YAML にして PR を出す
 const hits = new Map<string, number[]>();
-app.post('/api/submit', async (c) => {
+app.post('/api/submit', bodyLimit({ maxSize: 4 * 1024 * 1024, onError: () => { throw new HttpError(413, 'too large'); } }), async (c) => {
   sameOrigin(c);
   if (!c.req.header('content-type')?.startsWith('application/json')) throw new HttpError(415, 'json only');
   const who = user(c);
@@ -104,7 +111,9 @@ app.post('/api/submit', async (c) => {
   if (!entries.length || entries.length > config.maxKeys) throw new BadRequest(`キーは 1〜${config.maxKeys} 個`);
   const sealed: Record<string, string> = {};
   for (const [k, v] of entries) sealed[checkKey(k)] = checkSealed(v);
-  const fp = typeof b.fingerprint === 'string' ? b.fingerprint.slice(0, 120) : '(不明)';
+  // PR に書く指紋はサーバーが今の証明書から計算する。ブラウザが封印に使った証明書と違えば(鍵の更新の直後など)受け付けない
+  const fp = (await controllerCert()).fingerprint256;
+  if (b.fingerprint !== fp) throw new HttpError(409, '封印に使った証明書が今のものと違います。ページを読み込み直して、もう一度送ってください');
 
   const existing = await getUpstreamFile(path);
   let yaml: string;
@@ -133,7 +142,7 @@ app.post('/api/submit', async (c) => {
       `- Secret: \`${ns}/${name}\``,
       `- ファイル: \`${path}\``,
       `- ${summary}`,
-      `- 投函した人: ${who}`,
+      `- 投函した人: \`${who.replace(/[`\r\n]/g, '').slice(0, 200)}\``,
       `- 封印に使った証明書(SHA-256): \`${fp}\``,
       '',
       '値は投函した人のブラウザで封印されていて(strict スコープ)、このサーバーも PR 作成者も平文を見ていません。',

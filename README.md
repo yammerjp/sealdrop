@@ -1,5 +1,7 @@
 # sealdrop
 
+[English](README.en.md)
+
 秘密をブラウザで封印([sealed-secrets](https://github.com/bitnami-labs/sealed-secrets))して**投函**すると、SealedSecret の **PR** になる小さな Web アプリ。
 秘密の値は、あなたのブラウザの外には平文で出ない(サーバーにも、AI エージェントにも、ログにも)。
 
@@ -9,7 +11,20 @@ https://sealdrop…/?ns=app&name=foo  ─▶  ログイン ─▶ 値を入力 o
 &role=foo&keys=password,token:gen32                                                                  ▲ ボットは上流に書けない
 ```
 
-GitOps(Argo CD / Flux など)で SealedSecret を管理している Kubernetes クラスタと、Forgejo(または Gitea 互換の API)にあるマニフェストのリポジトリを前提にする。
+GitOps(Argo CD / Flux など)で SealedSecret を管理している Kubernetes クラスタと、[Forgejo](https://forgejo.org/) にあるマニフェストのリポジトリを前提にする(フォークの同期に Forgejo の `sync_fork` API を使う)。
+
+![デモ: 値を入れて封印 → PR → (デモなので)復号して確かめる → 既存の Secret にキーを足す](docs/demo.gif)
+
+## 試す(クラスタも Forgejo も要らない)
+
+```bash
+npm ci
+npm run demo   # → http://127.0.0.1:8080/?name=my-app&keys=password,session-secret:gen32
+```
+
+`demo/mock.ts` が sealed-secrets コントローラ(起動のたびに作る鍵の証明書)と Forgejo の API を真似る(要 `openssl`)。
+投函すると、モックの PR のページで、モックの秘密鍵で復号した値まで見られる(本物ではコントローラの中でだけ復号される)。
+既存の SealedSecret に足す例は `?name=existing-app&keys=webhook-url`。
 
 ## 使い方
 
@@ -33,9 +48,13 @@ PR をマージすると GitOps が反映する。**この Secret を読んで�
   `u16BE(RSA 暗号文の長さ) || RSA-OAEP(SHA-256, label)(AES 鍵) || AES-256-GCM(平文)`(nonce はゼロ。セッション鍵が使い捨てのため)。
   公開鍵は毎回取り直す(コントローラは既定で約 30 日ごとに鍵を更新する)。ページに証明書の SHA-256 指紋を出し、PR の説明にも残す。
 - **サーバーは平文を受け取らない**: 受け取るのは暗号文だけ。形も検査する(平文が誤って送られたら拒否)。許可リスト(namespace・パス)、YAML の組み立て、Forgejo の API 呼び出しだけをする。
+  ただし封印する JavaScript もこのサーバーが配るので、「サーバー(とその像)が改ざんされていない」ことは前提になる。
+- **指紋はサーバーが確かめる**: PR に書く証明書の指紋は、サーバーが今のコントローラの証明書から計算する。ブラウザが封印に使った証明書と違えば受け付けない(鍵の更新の直後なら、読み込み直して送り直す)。
+- **宛先を常に見せる**: 封印は `namespace/name` に束縛されるので、画面に宛先の Secret を常に出す(URL で別の宛先を仕込まれても気づける)。
 - **ボットは上流に書けない**: Forgejo のボット用ユーザー(`FORK_OWNER`)は上流のリポジトリに **読み取りだけ**。自分のフォークにブランチを切って、そこから PR を出す。
   `main` を保護しなくても、ボットのトークンが漏れても、上流の `main` は書き換えられない(PR をマージするまで何も起きない)。
-- **認証**: 前段の認証プロキシ(oauth2-proxy など。許可したユーザーだけ通す)。`X-Forwarded-Email` を信頼するので、NetworkPolicy でプロキシからだけ到達できるようにする。
+- **認証**: 前段の認証プロキシ(oauth2-proxy など。許可したユーザーだけ通す)。`USER_HEADER`(既定 `X-Forwarded-Email`)の 1 つだけを信頼する。
+  プロキシがこのヘッダーを**必ず上書きする**(クライアントが付けたものを通さない)ことと、NetworkPolicy でプロキシからだけ到達できるようにすることが前提。
   CSRF 対策に Origin 検査 + JSON のみ。CSP は `script-src 'self'`(外部・インラインのスクリプトなし)。
 
 ## 設定(環境変数)
@@ -50,8 +69,9 @@ PR をマージすると GitOps が反映する。**この Secret を読んで�
 | `BASE_BRANCH` | `main` | PR の宛先のブランチ |
 | `CONTROLLER_URL` | `http://sealed-secrets-controller.kube-system.svc:8080` | sealed-secrets コントローラ |
 | `ALLOWED_NAMESPACES` | `default` | 許可する namespace(カンマ区切り。先頭が既定) |
-| `PATH_PREFIX` | `manifests/` | 書き込みを許すパスの接頭辞 |
+| `PATH_PREFIX` | `manifests/` | 書き込みを許すパスの接頭辞(`/` で終える) |
 | `PATH_TEMPLATE` | `manifests/{role}/{name}-sealed-secret.yaml` | `path` を省いたときのファイルのパス |
+| `USER_HEADER` | `X-Forwarded-Email` | 投函した人として信頼するヘッダー(プロキシが必ず上書きすること) |
 | `REQUIRE_USER` | `1` | `0` で `X-Forwarded-Email` を要求しない(ローカル用) |
 | `HOST` / `PORT` | `127.0.0.1` / `8080` | 待ち受け(コンテナでは `0.0.0.0`) |
 
@@ -72,14 +92,14 @@ Node 24 の型除去でそのまま動く(ビルド工程なし)。
 
 ```bash
 npm ci
-npm test            # 単体テスト(検証・YAML・マージ・seal.js の形式)
+npm test            # 単体テスト(検証・YAML・マージ・seal.js の形式)と、モックに対する通しのテスト
 npm run typecheck
 kubectl port-forward -n kube-system svc/sealed-secrets-controller 18480:8080 &
 REQUIRE_USER=0 CONTROLLER_URL=http://127.0.0.1:18480 FORGEJO_URL=https://git.example.com \
   UPSTREAM_REPO=org/manifests FORK_OWNER=sealdrop-bot FORGEJO_TOKEN=... npm start
 ```
 
-実物に対する end-to-end(テスト用リポジトリ `<E2E_ORG>/sealdrop-e2e` を使い回し、PR・ブランチ・種のファイルは毎回消す。ブラウザ → PR → 実クラスタで復号まで):
+実物に対する end-to-end。**今の kubectl のコンテキストに `kubectl apply` / `delete` するので、使い捨てのクラスタで**(テスト用リポジトリ `<E2E_ORG>/sealdrop-e2e` を使い回し、PR・ブランチ・種のファイルは毎回消す。ブラウザ → PR → 実クラスタで復号まで):
 
 ```bash
 FORGEJO_URL=https://git.example.com E2E_ORG=myorg BOT_USER=sealdrop-bot \
@@ -91,3 +111,9 @@ FORGEJO_URL=https://git.example.com E2E_ORG=myorg BOT_USER=sealdrop-bot \
 - 暗号文は検証できないので、PR は心当たりのあるものだけマージする。
 - strict スコープのみ対応(namespace-wide / cluster-wide の既存ファイルのマージは拒否)。
 - 値が空の自動生成キーは「表示しない」: 作られた値を人間が見る手段はない(クラスタの Secret から読む)。
+
+README の動画は `npm run demo` を動かしたまま `CHROMIUM_PATH=... node demo/record.mjs` で録る(webm。GIF へは ffmpeg で)。
+
+## ライセンス
+
+MIT

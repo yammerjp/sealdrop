@@ -165,7 +165,7 @@ try {
   prs.push({ number: prNo, ref: pr.head.ref });
   assert.equal(pr.head.repo.full_name, `${BOT_USER}/${REPO}`, 'PR の元がボットのフォークではない');
   assert.match(pr.head.ref, new RegExp(`^seal/${NAME}-\\d{14}$`));
-  assert.match(pr.body, /26:1E|[0-9A-F]{2}(:[0-9A-F]{2}){31}/);
+  assert.match(pr.body, /[0-9A-F]{2}(:[0-9A-F]{2}){31}/);
   const files = (await api(ADMIN, 'GET', `/repos/${UP}/pulls/${prNo}/files`)).data;
   assert.deepEqual(files.map((f) => f.filename), [`manifests/demo/${NAME}-sealed-secret.yaml`]);
   ok('PR はボットのフォークのブランチから、対象ファイル 1 つだけ');
