@@ -1,0 +1,64 @@
+/* トークン。ライト/ダークは light-dark() 1 か所で切り替える */
+:root {
+  color-scheme: light dark;
+  --bg: light-dark(#f6f7f9, #12151c);
+  --surface: light-dark(#fff, #1b2029);
+  --text: light-dark(#1c2230, #e6e9ef);
+  --muted: light-dark(#566074, #a3acbd);
+  --line: light-dark(#c4cad6, #3a4252);
+  --accent: light-dark(#1d58c9, #7aa6ff);
+  --on-accent: light-dark(#fff, #0b1220);
+  --ok: light-dark(#136c43, #66d4a0);
+  --warn: light-dark(#8a5200, #f2b861);
+  --danger: light-dark(#b3261e, #ff9a92);
+  --radius: 10px;
+  --tap: 44px; /* タップ領域の最小(WCAG 2.5.8 は 24px、Apple/Material は 44〜48) */
+}
+* { box-sizing: border-box; }
+html { scroll-padding-bottom: 6rem; } /* 下に固定した送信バーでフォーカスが隠れない(2.4.11) */
+body { margin: 0; background: var(--bg); color: var(--text); font: 1rem/1.7 system-ui, -apple-system, "Hiragino Sans", "Noto Sans JP", sans-serif; }
+main { max-width: 40rem; margin: 0 auto; padding: 1.25rem 1rem 0; }
+h1 { font-size: 1.3rem; margin: 0; }
+h2 { font-size: 1.05rem; margin: 0 0 .5rem; }
+h1, h2, .lead { word-break: auto-phrase; text-wrap: pretty; }
+.lead, .muted, .hint { color: var(--muted); font-size: .9rem; }
+.lead { margin: .25rem 0 0; }
+code, .mono { font: .85rem ui-monospace, Menlo, monospace; background: var(--bg); padding: .05rem .35rem; border-radius: 5px; word-break: break-all; }
+
+section, .card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 1rem; margin: 1rem 0; }
+label, .label { display: block; font-weight: 600; font-size: .92rem; margin-bottom: .25rem; }
+input, select, textarea, button { font: inherit; color: inherit; }
+input:not([type=checkbox]), select, textarea { width: 100%; min-height: var(--tap); padding: .5rem .75rem; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); }
+textarea { min-height: 7rem; font-family: ui-monospace, Menlo, monospace; font-size: .9rem; }
+[aria-invalid=true] { border-color: var(--danger); border-width: 2px; }
+:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+
+button { min-height: var(--tap); min-width: var(--tap); padding: .5rem 1rem; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); cursor: pointer; }
+button.primary { width: 100%; background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 700; }
+button:disabled { opacity: .6; cursor: default; }
+
+.key + .key { border-top: 1px solid var(--line); margin-top: 1rem; padding-top: 1rem; }
+.key .row { display: flex; gap: .5rem; align-items: stretch; }
+.key .row > :first-child { flex: 1; min-width: 0; }
+.key .head { align-items: center; margin-bottom: .5rem; }
+.gen { margin: 0; padding: .5rem .75rem; border-radius: 8px; background: var(--bg); color: var(--muted); }
+.hint { margin: .25rem 0 0; }
+.err { color: var(--danger); margin: .25rem 0 0; font-size: .9rem; font-weight: 600; }
+
+#errors { border: 2px solid var(--danger); border-radius: var(--radius); padding: .75rem 1rem; margin: 1rem 0; }
+#errors h2 { color: var(--danger); margin: 0 0 .25rem; }
+#errors ul { margin: 0; padding-left: 1.2rem; }
+#errors a { color: inherit; }
+#target { border-left: 4px solid var(--line); padding-left: .75rem; }
+#target[data-mode=create] { border-color: var(--ok); }
+#target[data-mode=update] { border-color: var(--warn); }
+#target[data-mode=error] { border-color: var(--danger); }
+details { margin-top: .75rem; }
+summary { min-height: var(--tap); display: list-item; padding-top: .5rem; cursor: pointer; } /* list-item で開閉の矢印を残す */
+#add { margin-top: .75rem; }
+details > div { display: grid; gap: .75rem; padding-top: .5rem; }
+
+.actions { position: sticky; bottom: 0; padding: .75rem 0 max(.75rem, env(safe-area-inset-bottom)); background: var(--bg); }
+a { color: var(--accent); }
+.trust { margin: .5rem 0 0; font-size: .85rem; color: var(--muted); }
+@media (forced-colors: active) { button.primary { border: 2px solid ButtonText; } }

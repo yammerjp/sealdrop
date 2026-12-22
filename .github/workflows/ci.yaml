@@ -1,0 +1,22 @@
+name: CI
+# 型検査と単体テスト。end-to-end テスト(test/e2e.mjs)は実クラスタと Forgejo が要るので CI では回さない(手元で実行)。
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: sh scripts/ci/check.sh
+      - run: docker build --build-arg SEALDROP_REVISION=${{ github.sha }} .

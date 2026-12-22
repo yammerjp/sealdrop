@@ -1,0 +1,26 @@
+{
+  "name": "sealdrop",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "秘密をブラウザで封印(sealed-secrets)して投函すると、SealedSecret の PR になる",
+  "scripts": {
+    "start": "node src/server.ts",
+    "typecheck": "tsc --noEmit",
+    "test": "node --test test/*.test.ts"
+  },
+  "engines": {
+    "node": ">=24"
+  },
+  "dependencies": {
+    "@hono/node-server": "2.1.6",
+    "hono": "4.13.17",
+    "yaml": "2.9.1"
+  },
+  "devDependencies": {
+    "@types/node": "26.6.6",
+    "axe-core": "4.14.0",
+    "playwright-core": "1.64.1",
+    "typescript": "7.0.2"
+  }
+}
