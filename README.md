@@ -26,6 +26,28 @@ npm run demo   # → http://127.0.0.1:8080/?name=my-app&keys=password,session-se
 投函すると、モックの PR のページで、モックの秘密鍵で復号した値まで見られる(本物ではコントローラの中でだけ復号される)。
 既存の SealedSecret に足す例は `?name=existing-app&keys=webhook-url`。
 
+## AI エージェントと使う
+
+いちばん効くのは、AI エージェント(Claude Code など)に秘密を入れさせたいときです。値を会話に貼らずに済みます。
+[`skills/seal-secret/SKILL.md`](skills/seal-secret/SKILL.md) は、作者が実際に使っている Claude Code の skill です(環境に固有の名前だけ置き換えてあります)。「この環境」の節を自分の環境に書き換えて、`~/.claude/skills/` に置きます。
+
+やり取りの例:
+
+> **あなた**: 通知用の Slack の webhook を foo に入れたい。あと内部 API のトークンも
+>
+> **AI**: `manifests/foo/` に `foo-secrets` があり、Deployment は `SLACK_WEBHOOK_URL` を `foo-secrets` の `slack-webhook-url` から読んでいます。値はこちらで扱わないので、次のリンクから入れてください。
+> https://sealdrop.example.com/?ns=default&name=foo-secrets&role=foo&keys=slack-webhook-url,internal-token:gen32
+> - `slack-webhook-url`: Slack の Incoming Webhook の URL を貼ってください
+> - `internal-token`: 自動生成なので入力は要りません
+>
+> 画面に「既存のファイルを更新します(既存のキー: db-password)」と出るはずです。違っていたら送らないでください。
+>
+> **あなた**: 送った
+>
+> **AI**: PR #42 を確認しました。ファイルは 1 つで、キー名は想定どおりです。マージ後に `deploy/foo` を再起動しますか?
+
+AI が見るのは、キー名と暗号文と PR だけです。
+
 ## 使い方
 
 URL の query で初期値を渡す(フォームで直せる):

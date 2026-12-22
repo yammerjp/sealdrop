@@ -16,6 +16,24 @@ npm run demo   # → http://127.0.0.1:8080/?name=my-app&keys=password,session-se
 
 `demo/mock.ts` imitates the sealed-secrets controller and the Forgejo API (requires `openssl`). Because it is a demo, the mock PR page decrypts the values with the mock key to show that sealing works.
 
+## Use it with an AI agent
+
+This is where it shines: letting an AI agent such as Claude Code add a secret, without you pasting the value into the chat.
+[`skills/seal-secret/SKILL.md`](skills/seal-secret/SKILL.md) is the Claude Code skill the author actually uses, with environment-specific names replaced (written in Japanese; Claude reads it fine). Edit the "この環境" (your environment) section and put it in `~/.claude/skills/`.
+
+> **You**: Add our Slack webhook to foo, and an internal API token too.
+>
+> **AI**: `foo-secrets` lives in `manifests/foo/`, and the Deployment reads `SLACK_WEBHOOK_URL` from its `slack-webhook-url` key. I won't handle the values, so please use this link:
+> https://sealdrop.example.com/?ns=default&name=foo-secrets&role=foo&keys=slack-webhook-url,internal-token:gen32
+> - `slack-webhook-url`: paste the Slack Incoming Webhook URL
+> - `internal-token`: generated in your browser, nothing to type
+>
+> **You**: Done.
+>
+> **AI**: PR #42 looks right: one file, the expected keys. Shall I restart `deploy/foo` after you merge it?
+
+The agent only ever sees key names, ciphertext and the PR.
+
 ## How it works
 
 - **Sealing happens in the browser** (`public/seal.js`, WebCrypto only). It uses the same format as kubeseal: `u16BE(len) || RSA-OAEP(SHA-256, label)(AES key) || AES-256-GCM(plaintext)`, strict scope (`namespace/name`).
